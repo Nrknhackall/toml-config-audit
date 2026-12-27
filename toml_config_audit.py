@@ -27,6 +27,8 @@ def audit_bytes(data: bytes, path: str = "<input>") -> Report:
         tomllib.loads(data.decode("utf-8-sig", errors="strict"))
     except UnicodeDecodeError:
         return Report(path, False, [Issue("invalid_utf8")])
+    except RecursionError:
+        return Report(path, False, [Issue("parser_limit")])
     except tomllib.TOMLDecodeError as exc:
         message = str(exc).lower()
         code = "duplicate_declaration" if ("cannot overwrite" in message or "already exists" in message or "cannot declare" in message) else "invalid_toml"

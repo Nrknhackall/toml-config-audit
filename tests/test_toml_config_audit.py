@@ -34,6 +34,27 @@ class TomlAuditTests(unittest.TestCase):
         r = audit_bytes(b'token = \xff')
         self.assertEqual(r.issues[0].code, 'invalid_utf8')
 
+    def test_excessively_nested_input_returns_sanitized_parser_limit(self):
+        data = b'private_value = ' + b'[' * 2000 + b'0' + b']' * 2000
+        r = audit_bytes(data)
+        self.assertFalse(r.valid)
+        self.assertEqual(r.issues[0].code, 'parser_limit')
+        self.assertIsNone(r.issues[0].line)
+        self.assertIsNone(r.issues[0].column)
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'deep.toml'
+            p.write_bytes(data)
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'toml_config_audit.py'), str(p)],
+                capture_output=True, text=True, errors='replace'
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(json.loads(result.stdout)['issues'][0]['code'], 'parser_limit')
+            self.assertNotIn('RecursionError', result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+            self.assertNotIn('private_value', result.stdout)
+
     def test_file_read_only(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / 'config.toml'; data = b'x = 1\n'
